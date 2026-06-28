@@ -1,0 +1,127 @@
+version: '3.8'
+
+services:
+  # ── 后端 API ──
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: rag-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MYSQL_SERVER=mysql
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=rag_secret_2024
+      - MYSQL_DATABASE=ragwebui
+      - SECRET_KEY=your-secret-key-change-in-production
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - CHAT_PROVIDER=openai
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-sk-placeholder}
+      - OPENAI_API_BASE=${OPENAI_API_BASE:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4}
+      - EMBEDDINGS_PROVIDER=openai
+      - OPENAI_EMBEDDINGS_MODEL=text-embedding-ada-002
+      - VECTOR_STORE_TYPE=chroma
+      - CHROMA_DB_HOST=chromadb
+      - CHROMA_DB_PORT=8000
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - MINIO_BUCKET_NAME=documents
+      - RERANKER_PROVIDER=none
+      - BM25_INDEX_DIR=./bm25_index
+    volumes:
+      - bm25_data:/app/bm25_index
+    depends_on:
+      mysql:
+        condition: service_healthy
+      chromadb:
+        condition: service_started
+      minio:
+        condition: service_healthy
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # ── 前端 ──
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: rag-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://backend:8000
+    depends_on:
+      - backend
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # ── MySQL 数据库 ──
+  mysql:
+    image: mysql:8.0
+    container_name: rag-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=rag_secret_2024
+      - MYSQL_DATABASE=ragwebui
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # ── ChromaDB 向量数据库 ──
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: rag-chromadb
+    ports:
+      - "8100:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - ANONYMIZED_TELEMETRY=False
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # ── MinIO 对象存储 ──
+  minio:
+    image: minio/minio:latest
+    container_name: rag-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  chroma_data:
+  minio_data:
+  bm25_data:
+
+networks:
+  rag-network:
+    driver: bridge

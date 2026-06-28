@@ -1,0 +1,14 @@
+# RAG Web UI 增强版 — 新增依赖
+# 在原有 requirements.txt 基础上添加以下内容
+
+# ── 混合检索 ──
+rank-bm25>=0.2.2        # BM25 算法
+jieba>=0.42.1           # 中文分词
+
+# ── Reranker（可选） ──
+cohere>=5.0.0           # Cohere Reranker API（云端，可选）
+# requests 已在原项目中
+
+# ── RAGAS 评估 ──
+# ragas>=0.1.0          # 官方 RAGAS 库（可选，我们实现了自定义版本）
+# 评估功能使用 LLM 直接评估，不需要额外依赖
